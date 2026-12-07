@@ -81,8 +81,30 @@ services:
         condition: service_healthy
     # No restart policy on purpose: the failure demo kills Spark and restarts it by hand
 
+  grafana:
+    image: grafana/grafana:11.6.0
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_INSTALL_PLUGINS: grafana-clickhouse-datasource 4.25.0   # official ClickHouse plugin (pinned), installed at first startup
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"                  # login required
+      # Open the Server Room dashboard right after login (instead of the Welcome page)
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/server_room.json
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-rackwatch}   # used by datasource.yml
+    volumes:
+      - grafana-data:/var/lib/grafana                      # keeps the installed plugin (no re-download)
+      - ./grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./grafana/server_room.json:/var/lib/grafana/dashboards/server_room.json:ro
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
 volumes:
   kafka-data:
   clickhouse-data:
   spark-ivy:
   spark-checkpoints:
+  grafana-data:

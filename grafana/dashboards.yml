@@ -1,0 +1,8 @@
+# Provisioning: load every dashboard JSON found in this folder at startup
+apiVersion: 1
+
+providers:
+  - name: rackwatch
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

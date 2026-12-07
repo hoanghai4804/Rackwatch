@@ -1,0 +1,16 @@
+# Provisioning: Grafana creates this datasource at startup (no manual click needed)
+apiVersion: 1
+
+datasources:
+  - name: ClickHouse
+    type: grafana-clickhouse-datasource
+    uid: clickhouse            # fixed uid so the dashboard JSON can reference it
+    isDefault: true
+    jsonData:
+      host: clickhouse         # service name in docker compose
+      port: 8123
+      protocol: http
+      username: default
+      defaultDatabase: iot
+    secureJsonData:
+      password: $CLICKHOUSE_PASSWORD   # read from the container environment, not stored in git
