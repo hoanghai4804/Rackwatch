@@ -6,3 +6,5 @@ checkpoints/
 *.log
 .ipynb_checkpoints/
 .vscode/
+# local Claude Code notes, not part of the project
+CLAUDE.md
