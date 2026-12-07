@@ -38,6 +38,8 @@ services:
     container_name: producer
     environment:
       BOOTSTRAP_SERVERS: kafka:29092     # internal listener (container-to-container)
+    volumes:
+      - ./scripts:/scripts:ro            # demo script runs here: no Python needed on the host
     depends_on:
       kafka:
         condition: service_healthy       # start only when the broker answers
