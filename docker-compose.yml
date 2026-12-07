@@ -43,5 +43,25 @@ services:
         condition: service_healthy       # start only when the broker answers
     restart: unless-stopped
 
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8   # LTS release
+    container_name: clickhouse
+    ports:
+      - "8123:8123"            # HTTP interface (curl, Spark, Grafana)
+    environment:
+      # The image blocks network access for a passwordless default user, so set one.
+      # Override with an .env file (not committed) instead of hard-coding a real secret.
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-rackwatch}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # creates the table on first start
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" -q 'SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   kafka-data:
+  clickhouse-data:
