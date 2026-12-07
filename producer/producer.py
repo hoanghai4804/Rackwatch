@@ -17,11 +17,14 @@ TOPIC = "sensors"
 SENSORS = {f"s-0{i}": f"R{(i + 1) // 2}" for i in range(1, 9)}
 RACKS = ["R1", "R2", "R3", "R4"]
 
-# Fixed schedule (not random) so the demo always shows an alert:
-# every 3 minutes the next rack heats up by +10 °C during 60 seconds
-OVERHEAT_EVERY_S = 180
-OVERHEAT_DURATION_S = 60
+# Fixed schedule (not random) so the demo always shows both alerts. Every 3-minute cycle:
+#   minute 1 -> one rack heats up by +10 °C          (temperature alert, > 30 °C)
+#   minute 3 -> another rack gets humid, +30 % RH    (humidity alert, average > 70 %)
+# 180 s is a multiple of 60 s, so each episode fills exactly one 1-minute window.
+CYCLE_S = 180
+EPISODE_S = 60
 OVERHEAT_DELTA = 10.0
+HUMID_DELTA = 30.0
 
 
 def make_topic(name, partitions=1):
@@ -44,9 +47,16 @@ def delivered(err, msg):
 
 
 def overheated_rack(tick):
-    # Which rack is overheating at this second (None most of the time)
-    if tick % OVERHEAT_EVERY_S < OVERHEAT_DURATION_S:
-        return RACKS[(tick // OVERHEAT_EVERY_S) % len(RACKS)]
+    # Which rack is overheating at this second (None most of the time); rotates R1 -> R4
+    if tick % CYCLE_S < EPISODE_S:
+        return RACKS[(tick // CYCLE_S) % len(RACKS)]
+    return None
+
+
+def humid_rack(tick):
+    # Humidity episode in the last minute of the cycle, on a different rack than the overheat
+    if tick % CYCLE_S >= CYCLE_S - EPISODE_S:
+        return RACKS[(tick // CYCLE_S + 2) % len(RACKS)]
     return None
 
 
@@ -57,6 +67,8 @@ def read_sensor(sensor_id, rack, tick):
     if rack == overheated_rack(tick):
         temperature += OVERHEAT_DELTA
     humidity = 45.0 + random.gauss(0, 1.5)
+    if rack == humid_rack(tick):
+        humidity += HUMID_DELTA
     return {
         "sensor_id": sensor_id,
         "rack": rack,
