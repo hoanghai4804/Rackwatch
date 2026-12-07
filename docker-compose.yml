@@ -69,6 +69,8 @@ services:
       - "4040:4040"            # Spark UI (streaming tab)
     environment:
       BOOTSTRAP_SERVERS: kafka:29092
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-rackwatch}
     volumes:
       - spark-ivy:/tmp/.ivy2                 # Kafka connector jars, downloaded only once
       - spark-checkpoints:/checkpoints       # offsets + state, must survive restarts

@@ -6,12 +6,16 @@ import os
 os.environ['PYSPARK_SUBMIT_ARGS'] = '--packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6 ' \
                                     '--conf spark.jars.ivy=/tmp/.ivy2 pyspark-shell'
 
+import clickhouse_connect
 from pyspark.sql import SparkSession
 import pyspark.sql.functions as F
 from pyspark.sql.types import StructType, StructField, StringType, DoubleType, TimestampType
 
 BOOTSTRAP_SERVERS = os.environ.get("BOOTSTRAP_SERVERS", "localhost:9092")
 TOPIC = "sensors"
+CLICKHOUSE_HOST = os.environ.get("CLICKHOUSE_HOST", "localhost")
+CLICKHOUSE_PASSWORD = os.environ.get("CLICKHOUSE_PASSWORD", "rackwatch")
+TABLE = "iot.sensor_agg_1m"
 
 # Alert thresholds
 TEMP_MAX = 30.0                  # °C, on the max of the window (one hot reading is enough)
@@ -25,6 +29,26 @@ schema = StructType([
     StructField("humidity", DoubleType()),
     StructField("event_time", TimestampType()),
 ])
+
+# Same order as the ClickHouse table
+COLUMNS = ["window_start", "window_end", "sensor_id", "rack",
+           "avg_temperature", "max_temperature", "avg_humidity", "max_humidity",
+           "n_events", "temp_alert", "humidity_alert", "updated_at"]
+
+
+def write_to_clickhouse(batch_df, batch_id):
+    # Called on the driver once per micro-batch. Only the windows that changed are in
+    # batch_df (update mode): a few dozen rows, so collect() to the driver is fine.
+    rows = batch_df.withColumn("updated_at", F.current_timestamp()).select(*COLUMNS).collect()
+    if not rows:
+        return
+    client = clickhouse_connect.get_client(host=CLICKHOUSE_HOST, port=8123,
+                                           username="default", password=CLICKHOUSE_PASSWORD)
+    # Plain INSERT = upsert: ReplacingMergeTree keeps the latest updated_at per (sensor_id, window_start),
+    # so re-writing a window (next trigger, or replay of this batch after a crash) never duplicates it
+    client.insert(TABLE, [list(r) for r in rows], column_names=COLUMNS)
+    client.close()
+    print(f"batch {batch_id}: {len(rows)} window rows upserted into {TABLE}")
 
 
 if __name__ == "__main__":
@@ -70,13 +94,14 @@ if __name__ == "__main__":
     # dropDuplicates on (sensor_id, event_time): a re-sent reading is counted once;
     # event_time is in the key, so the watermark also bounds the dedup state.
 
-    # Step 4a: console sink to check the logic (ClickHouse comes in step 4b).
-    # Update mode: an open window is printed again each time it changes -> alerts in ~10 s.
+    # Update mode: an open window is re-sent each time it changes -> alerts in ~10 s,
+    # without waiting for the watermark to close the window (~3 min in append mode).
+    # Checkpoint: Kafka offsets + state (watermark, dedup keys, partial windows) of each batch,
+    # so a restarted job resumes exactly where it stopped.
     query = agg.writeStream \
         .outputMode("update") \
-        .format("console") \
-        .option("truncate", "false") \
-        .option("numRows", 50) \
+        .foreachBatch(write_to_clickhouse) \
+        .option("checkpointLocation", "/checkpoints/agg") \
         .trigger(processingTime="10 seconds") \
         .start()
 
