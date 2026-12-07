@@ -62,6 +62,25 @@ services:
       timeout: 5s
       retries: 10
 
+  spark:
+    build: ./spark
+    container_name: spark
+    ports:
+      - "4040:4040"            # Spark UI (streaming tab)
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+    volumes:
+      - spark-ivy:/tmp/.ivy2                 # Kafka connector jars, downloaded only once
+      - spark-checkpoints:/checkpoints       # offsets + state, must survive restarts
+    depends_on:
+      kafka:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    # No restart policy on purpose: the failure demo kills Spark and restarts it by hand
+
 volumes:
   kafka-data:
   clickhouse-data:
+  spark-ivy:
+  spark-checkpoints:
