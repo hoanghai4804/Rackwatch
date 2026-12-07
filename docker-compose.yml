@@ -33,5 +33,15 @@ services:
       timeout: 10s
       retries: 10
 
+  producer:
+    build: ./producer
+    container_name: producer
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092     # internal listener (container-to-container)
+    depends_on:
+      kafka:
+        condition: service_healthy       # start only when the broker answers
+    restart: unless-stopped
+
 volumes:
   kafka-data:
